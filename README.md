@@ -101,6 +101,9 @@ Todos los endpoints están protegidos por un rate limiter global en Redis (`5 re
 | `POST` | `/api/v1/github/webhook` | Firma HMAC-SHA256 (`X-Hub-Signature-256`) | Webhook (1/s, burst 20) | Escucha eventos `push` de GitHub, resuelve el script del proyecto y encola el despliegue (`202 Accepted`). |
 | `GET` | `/api/v1/projects` | Bearer Token | Estricto (10/min) | Lista paginada de proyectos del usuario autenticado. |
 | `GET` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Obtiene el detalle de un proyecto por ID. |
+| `GET` | `/api/v1/projects/:id/deployments` | Bearer Token | Global | Lista paginada del historial de despliegues de un proyecto (estado, commit, duración, `exit_code`). |
+| `GET` | `/api/v1/projects/:id/deployments/:deploymentId` | Bearer Token | Global | Obtiene el detalle de un despliegue junto con sus registros ordenados en `logs`. |
+| `GET` | `/api/v1/projects/:id/deployments/:deploymentId/logs` | Bearer Token | Global | Obtiene únicamente los logs línea por línea (`line_number`, `stream`, `message`, `created_at`) de un despliegue. |
 | `POST` | `/api/v1/projects` | Bearer Token | Estricto (10/min) | Registra un proyecto (repo de GitHub, rama, nombre de script) y genera su secreto de webhook. |
 | `PATCH` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Actualiza repositorio, rama o nombre del script de despliegue. |
 | `PATCH` | `/api/v1/projects/:id/status` | Bearer Token | Estricto (10/min) | Alterna el estado activo/inactivo del proyecto. |
