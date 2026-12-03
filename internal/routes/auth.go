@@ -20,11 +20,11 @@ func AuthRoutes(rg *gin.RouterGroup) {
 	public.Use(idempotencyMiddleware())
 	{
 		public.POST("/login", strict, h.Login)
-		public.POST("/login-mobile", strict, h.LoginMobile)
+		// public.POST("/login-mobile", strict, h.LoginMobile)
 		public.POST("/forward-email-verification", strict, h.ForwardEmailVerification)
 		public.POST("/forgot-password", strict, h.SendPasswordReset)
 		public.POST("/logout", h.Logout)
-		public.POST("/logout-mobile", h.Logout)
+		// public.POST("/logout-mobile", h.Logout)
 		public.POST("/refresh-token", h.RefreshToken)
 		// public.POST("/refresh-token-mobile", h.RefreshTokenMobile)
 	}
