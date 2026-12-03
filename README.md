@@ -42,17 +42,69 @@ Este proyecto está pensado como una **solución personal**. Aunque existen much
 
 ```text
 .
+├── cmd/                     # Utilidades CLI (generación de hashes bcrypt y secretos 2FA; ver cmd/README.md)
 ├── config/                  # Conexión a SQLite, inicialización, seed, Redis y correo
 ├── internal/
 │   ├── features/
 │   │   ├── auth/            # Autenticación, sesiones y 2FA
-│   │   ├── projects/        # Gestión de proyectos y despliegues
+│   │   ├── projects/        # Gestión de proyectos y webhook de despliegues
 │   │   └── user/            # Gestión de usuarios
 │   ├── models/              # Modelos GORM (Auth, User, Project, Deployment)
 │   ├── routes/              # Registro de rutas HTTP
 │   └── shared/              # Middlewares (rate limit, recovery, request ID), helpers y utilidades
+├── sql/                     # Scripts SQL auxiliares (alta manual de usuario)
 └── main.go                  # Punto de entrada del servidor HTTP
 ```
+
+## Endpoints de la API
+
+Todos los endpoints están protegidos por un rate limiter global en Redis (`5 req/s`, burst `50`), además de los límites específicos por módulo. Las rutas protegidas requieren el encabezado `Authorization: Bearer <token>` (PASETO).
+
+### Sistema
+
+| Método | Ruta | Autenticación | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/` | Pública | Mensaje de bienvenida de la API. |
+| `GET` | `/health` | Pública | Verificación de estado (`{"status": "ok"}`). |
+| `GET` | `/api/test` | Pública | Endpoint de prueba que devuelve la IP detectada del cliente. |
+
+### Autenticación (`/api/v1/auth`)
+
+| Método | Ruta | Autenticación | Rate limit | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/login` | Pública | Estricto (10/min) | Inicia sesión web (cookie `refresh_token` o `202 PENDING_2FA` con cookie `pre_auth_session`). |
+| `POST` | `/api/v1/auth/login-mobile` | Pública | Estricto (10/min) | Inicia sesión móvil devolviendo tokens en JSON (o `session_id` si requiere 2FA). |
+| `POST` | `/api/v1/auth/2fa/verify` | Pre-auth (`pre_auth_session`) | Estricto (10/min) | Verifica el código TOTP (`{"code": "123456"}`) y completa el login. |
+| `POST` | `/api/v1/auth/refresh-token` | Cookie `refresh_token` | Global | Emite un nuevo access token a partir del refresh token. |
+| `POST` | `/api/v1/auth/logout` | Pública / Token / Cookie | Global | Revoca la sesión actual y limpia las cookies. |
+| `POST` | `/api/v1/auth/logout-mobile` | Pública / Token | Global | Cierra sesión para cliente móvil. |
+| `POST` | `/api/v1/auth/forward-email-verification` | Pública | Estricto (10/min) | Reenvía el correo de verificación de cuenta. |
+| `POST` | `/api/v1/auth/forgot-password` | Pública | Estricto (10/min) | Envía correo para restablecer contraseña. |
+| `GET` | `/api/v1/auth/session` | Bearer Token | Global | Devuelve la información de la sesión autenticada. |
+| `POST` | `/api/v1/auth/verify-email` | Bearer Token | Global | Verifica la existencia de un correo registrado. |
+| `PATCH` | `/api/v1/auth/reset-password` | Bearer Token | Global | Establece una nueva contraseña (flujo de recuperación). |
+| `PATCH` | `/api/v1/auth/change-password` | Bearer Token | Global | Cambia la contraseña validando la contraseña actual. |
+| `POST` | `/api/v1/auth/2fa/enable` | Bearer Token | Estricto (10/min) | Activa 2FA TOTP y devuelve `secret` y `uri`. |
+| `POST` | `/api/v1/auth/2fa/disable` | Bearer Token | Estricto (10/min) | Desactiva 2FA para el usuario autenticado. |
+
+### Usuarios (`/api/v1/users`)
+
+| Método | Ruta | Autenticación | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/users/me` | Bearer Token | Obtiene el perfil del usuario autenticado. |
+| `PUT` | `/api/v1/users/me` | Bearer Token | Actualiza los datos del perfil del usuario autenticado. |
+
+### Proyectos y Webhooks (`/api/v1`)
+
+| Método | Ruta | Autenticación | Rate limit | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/github/webhook` | Firma HMAC-SHA256 (`X-Hub-Signature-256`) | Webhook (1/s, burst 20) | Escucha eventos `push` de GitHub, resuelve el script del proyecto y encola el despliegue (`202 Accepted`). |
+| `GET` | `/api/v1/projects` | Bearer Token | Estricto (10/min) | Lista paginada de proyectos del usuario autenticado. |
+| `GET` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Obtiene el detalle de un proyecto por ID. |
+| `POST` | `/api/v1/projects` | Bearer Token | Estricto (10/min) | Registra un proyecto (repo de GitHub, rama, nombre de script) y genera su secreto de webhook. |
+| `PATCH` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Actualiza repositorio, rama o nombre del script de despliegue. |
+| `PATCH` | `/api/v1/projects/:id/status` | Bearer Token | Estricto (10/min) | Alterna el estado activo/inactivo del proyecto. |
+| `DELETE` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Elimina un proyecto del usuario autenticado. |
 
 ## Ejecución local
 
