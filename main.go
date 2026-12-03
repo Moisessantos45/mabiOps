@@ -130,7 +130,7 @@ func main() {
 		addr = "127.0.0.1:4111"
 	}
 
-	log.Println("Server starting on :4107...")
+	log.Println("Server starting on :4111...")
 	httpSrv := &http.Server{
 		Addr:              addr,
 		Handler:           r,
