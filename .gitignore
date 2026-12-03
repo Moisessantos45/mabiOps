@@ -3,3 +3,5 @@ database.db
 
 sql/
 cmd/
+scripts/
+bash/
