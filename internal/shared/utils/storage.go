@@ -34,7 +34,9 @@ func AppDir() (string, error) {
 }
 
 func PathFolderScript(name string) (string, error) {
-	if !validIDPattern.MatchString(name) {
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	if !validIDPattern.MatchString(base) || (ext != "" && !validExtPattern.MatchString(ext)) {
 		return "", fmt.Errorf("invalid script name: %s", name)
 	}
 
