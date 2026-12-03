@@ -69,6 +69,23 @@ func (u *UseCase) GetByID(ctx context.Context, authID, id uint64) (*Item, error)
 	return project, nil
 }
 
+func (u *UseCase) GetByRepoID(ctx context.Context, repoGithubID int64) (*Item, error) {
+	if repoGithubID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	project, err := u.repo.GetByRepoID(ctx, repoGithubID)
+	if err != nil {
+		return nil, err
+	}
+
+	if project == nil {
+		return nil, errorsx.NotFound("Proyecto no encontrado")
+	}
+
+	return project, nil
+}
+
 func (u *UseCase) Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, error) {
 	if authID == 0 {
 		return nil, errorsx.BadRequest("Parámetros inválidos")

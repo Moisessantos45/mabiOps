@@ -64,6 +64,21 @@ func (r *PostgresRepository) GetByID(ctx context.Context, authID, id uint64) (*I
 	return &item, nil
 }
 
+func (r *PostgresRepository) GetByRepoID(ctx context.Context, repoGithubID int64) (*Item, error) {
+	var item Item
+	err := r.db.WithContext(ctx).
+		Where("repo_github_id = ?", repoGithubID).First(&item).Error
+
+	if err != nil {
+		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, helper.TranslateDBError(err)
+	}
+
+	return &item, nil
+}
+
 func (r *PostgresRepository) Create(ctx context.Context, project *models.Project) error {
 	return helper.TranslateDBError(r.db.WithContext(ctx).Create(project).Error)
 }

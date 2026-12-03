@@ -28,6 +28,7 @@ type PaginatedItem struct {
 type Repository interface {
 	GetAll(ctx context.Context, authID uint64, offset, limit int) ([]Item, int64, error)
 	GetByID(ctx context.Context, authID, id uint64) (*Item, error)
+	GetByRepoID(ctx context.Context, repoGithubID int64) (*Item, error)
 	Create(ctx context.Context, project *models.Project) error
 	Update(ctx context.Context, authID uint64, id uint64, data map[string]any) error
 	UpdateStatus(ctx context.Context, authID, id uint64, active bool) error
@@ -37,6 +38,7 @@ type Repository interface {
 type Service interface {
 	GetAll(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedItem, error)
 	GetByID(ctx context.Context, authID uint64, id uint64) (*Item, error)
+	GetByRepoID(ctx context.Context, repoGithubID int64) (*Item, error)
 	Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, error)
 	Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string) error
 	UpdateStatus(ctx context.Context, authID uint64, id uint64) error
