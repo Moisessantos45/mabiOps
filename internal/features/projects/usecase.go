@@ -92,12 +92,12 @@ func (u *UseCase) Create(ctx context.Context, authID uint64, repoGithubID int64,
 
 }
 
-func (u *UseCase) Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string, active *bool) error {
+func (u *UseCase) Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string) error {
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
 	}
 
-	data := BuildUpdateData(repoFullName, branch, deployCommand, active)
+	data := BuildUpdateData(repoFullName, branch, deployCommand)
 	if len(data) == 0 {
 		return errorsx.BadRequest("No hay datos para actualizar")
 	}

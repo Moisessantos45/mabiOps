@@ -6,6 +6,7 @@ import (
 	"log"
 	"mabiOps/config"
 	"mabiOps/config/db"
+	"mabiOps/internal/routes"
 	"mabiOps/internal/shared/middleware"
 	"net/http"
 	"os"
@@ -97,24 +98,22 @@ func main() {
 	middleware.StartCleanup()
 	r.Use(middleware.RateLimiterRedis(config.Rdb, "global", rate.Limit(5), 50))
 
-	// 	routes.Init()
-	//
-	// 	api := r.Group("/api/v1")
-	// 	{
-	// 		routes.UserRoutes(api)
-	// 		routes.LinkRoutes(api)
-	// 	}
-	//
-	// 	auth := api.Group("/auth")
-	// 	{
-	// 		routes.AuthRoutes(auth)
-	// 	}
-	//
-	// 	routes.LinkPublicRoutes(r)
+	routes.Init()
+
+	api := r.Group("/api/v1")
+	{
+		routes.UserRoutes(api)
+		routes.ProjectsRoutes(api)
+	}
+
+	auth := api.Group("/auth")
+	{
+		routes.AuthRoutes(auth)
+	}
 
 	r.GET("/", func(c *gin.Context) {
 		c.JSON(200, gin.H{
-			"message": "Welcome to zurl API",
+			"message": "Welcome to mabiOps API",
 		})
 	})
 

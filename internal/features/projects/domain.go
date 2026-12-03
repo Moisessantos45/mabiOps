@@ -38,7 +38,7 @@ type Service interface {
 	GetAll(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedItem, error)
 	GetByID(ctx context.Context, authID uint64, id uint64) (*Item, error)
 	Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, error)
-	Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string, active *bool) error
+	Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string) error
 	UpdateStatus(ctx context.Context, authID uint64, id uint64) error
 	Delete(ctx context.Context, authID uint64, id uint64) error
 }
@@ -84,7 +84,7 @@ func New(authID uint64, repoGithubID int64, repoFullName string, branch string, 
 	}, nil
 }
 
-func BuildUpdateData(repoFullName *string, branch *string, deployCommand *string, active *bool) map[string]any {
+func BuildUpdateData(repoFullName *string, branch *string, deployCommand *string) map[string]any {
 	data := make(map[string]any)
 
 	if repoFullName != nil {
@@ -97,10 +97,6 @@ func BuildUpdateData(repoFullName *string, branch *string, deployCommand *string
 
 	if deployCommand != nil {
 		data["deploy_command"] = *deployCommand
-	}
-
-	if active != nil {
-		data["active"] = *active
 	}
 
 	return data

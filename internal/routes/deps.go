@@ -4,6 +4,7 @@ import (
 	"mabiOps/config"
 	"mabiOps/config/db"
 	"mabiOps/internal/features/auth"
+	"mabiOps/internal/features/projects"
 	"mabiOps/internal/features/user"
 	"mabiOps/internal/shared/middleware"
 	"mabiOps/internal/shared/utils"
@@ -20,9 +21,10 @@ const (
 )
 
 var (
-	maker  *utils.PasetoMaker
-	authUc auth.Service
-	userUc user.Service
+	maker      *utils.PasetoMaker
+	authUc     auth.Service
+	userUc     user.Service
+	projectsUc projects.Service
 )
 
 func Init() {
@@ -40,6 +42,8 @@ func Init() {
 	uRp := user.NewPostgresRepository(db.DB)
 	userUc = user.NewUseCase(uRp, authUc, rd)
 
+	pRp := projects.NewPostgresRepository(db.DB)
+	projectsUc = projects.NewUseCase(pRp)
 }
 
 func authMiddleware() gin.HandlerFunc {
