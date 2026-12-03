@@ -153,3 +153,128 @@ func (u *UseCase) Delete(ctx context.Context, authID, id uint64) error {
 
 	return u.repo.Delete(ctx, authID, id)
 }
+
+func (u *UseCase) CreateDeployment(ctx context.Context, projectID uint64, commitHash, commitMessage, pusher string) (*models.Deployment, error) {
+	if projectID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	deployment := &models.Deployment{
+		ProjectID:     projectID,
+		CommitHash:    commitHash,
+		CommitMessage: commitMessage,
+		Pusher:        pusher,
+		Status:        DeployStatusPending,
+	}
+
+	if err := u.repo.CreateDeployment(ctx, deployment); err != nil {
+		return nil, err
+	}
+
+	return deployment, nil
+}
+
+func (u *UseCase) UpdateDeployment(ctx context.Context, id uint64, data map[string]any) error {
+	if id == 0 || len(data) == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	return u.repo.UpdateDeployment(ctx, id, data)
+}
+
+func (u *UseCase) AddDeploymentLog(ctx context.Context, deploymentID uint64, lineNumber int, stream, message string) error {
+	if deploymentID == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	if stream == "" {
+		stream = LogStreamStdout
+	}
+
+	entry := &models.DeploymentLog{
+		DeploymentID: deploymentID,
+		LineNumber:   lineNumber,
+		Stream:       stream,
+		Message:      message,
+	}
+
+	return u.repo.AddDeploymentLog(ctx, entry)
+}
+
+func (u *UseCase) GetDeploymentsByProject(ctx context.Context, authID, projectID uint64, page, pageSize int) (*PaginatedDeployments, error) {
+	if authID == 0 || projectID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	project, err := u.repo.GetByID(ctx, authID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, errorsx.NotFound("Proyecto no encontrado")
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+
+	offset := (page - 1) * pageSize
+	items, total, err := u.repo.GetDeploymentsByProject(ctx, authID, projectID, offset, pageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	if total > 0 && page > totalPages {
+		return nil, errorsx.BadRequest("Página fuera de rango")
+	}
+
+	return &PaginatedDeployments{
+		Data: items,
+		Paginate: models.Pagination{
+			Page:     page,
+			PageSize: pageSize,
+			Total:    total,
+		},
+	}, nil
+}
+
+func (u *UseCase) GetDeploymentByID(ctx context.Context, authID, projectID, deploymentID uint64) (*models.Deployment, error) {
+	if authID == 0 || projectID == 0 || deploymentID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	deployment, err := u.repo.GetDeploymentByID(ctx, authID, projectID, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	if deployment == nil {
+		return nil, errorsx.NotFound("Despliegue no encontrado")
+	}
+
+	return deployment, nil
+}
+
+func (u *UseCase) GetDeploymentLogs(ctx context.Context, authID, projectID, deploymentID uint64) ([]models.DeploymentLog, error) {
+	if authID == 0 || projectID == 0 || deploymentID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	deployment, err := u.repo.GetDeploymentByID(ctx, authID, projectID, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	if deployment == nil {
+		return nil, errorsx.NotFound("Despliegue no encontrado")
+	}
+
+	logs, err := u.repo.GetDeploymentLogs(ctx, authID, projectID, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+
+	return logs, nil
+}

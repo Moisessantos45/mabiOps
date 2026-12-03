@@ -1,12 +1,10 @@
 package projects
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"log"
 	"mabiOps/internal/shared/errorsx"
@@ -14,8 +12,6 @@ import (
 	"mabiOps/internal/shared/utils"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -44,6 +40,7 @@ type githubWebhookPayload struct {
 }
 
 type deployJob struct {
+	DeploymentID  uint64
 	ProjectID     uint64
 	RepoFullName  string
 	Branch        string
@@ -220,6 +217,90 @@ func (h *Handler) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Proyecto eliminado exitosamente"})
 }
 
+func (h *Handler) GetDeployments(c *gin.Context) {
+	_, userID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		jwtError(c, err)
+		return
+	}
+
+	projectID, err := utils.ValidateParamsId(c, "id")
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	query, err := utils.ParseManagerQuery(c)
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	results, err := h.s.GetDeploymentsByProject(c.Request.Context(), userID, projectID, query.Page, query.PageSize)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": results, "message": "Despliegues obtenidos exitosamente"})
+}
+
+func (h *Handler) GetDeploymentByID(c *gin.Context) {
+	_, userID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		jwtError(c, err)
+		return
+	}
+
+	projectID, err := utils.ValidateParamsId(c, "id")
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	deploymentID, err := utils.ValidateParamsId(c, "deploymentId")
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	result, err := h.s.GetDeploymentByID(c.Request.Context(), userID, projectID, deploymentID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": result, "message": "Detalle del despliegue obtenido exitosamente"})
+}
+
+func (h *Handler) GetDeploymentLogs(c *gin.Context) {
+	_, userID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		jwtError(c, err)
+		return
+	}
+
+	projectID, err := utils.ValidateParamsId(c, "id")
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	deploymentID, err := utils.ValidateParamsId(c, "deploymentId")
+	if err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	logs, err := h.s.GetDeploymentLogs(c.Request.Context(), userID, projectID, deploymentID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": logs, "message": "Logs del despliegue obtenidos exitosamente"})
+}
+
 func verifyGithubSignature(payload []byte, signatureHeader, secret string) bool {
 	if secret == "" || !strings.HasPrefix(signatureHeader, "sha256=") {
 		return false
@@ -302,72 +383,47 @@ func (h *Handler) GithubWebhook(c *gin.Context) {
 		return
 	}
 
-	job := deployJob{
-		ProjectID:    project.ID,
-		RepoFullName: payload.Repository.FullName,
-		Branch:       branch,
-		ScriptName:   project.DeployCommand,
-		ScriptPath:   scriptPath,
-		Pusher:       payload.Pusher.Name,
-	}
+	commitHash := ""
+	commitMessage := ""
 	if payload.HeadCommit != nil {
-		job.CommitHash = payload.HeadCommit.ID
-		job.CommitMessage = payload.HeadCommit.Message
+		commitHash = payload.HeadCommit.ID
+		commitMessage = payload.HeadCommit.Message
+	}
+
+	deployment, err := h.s.CreateDeployment(c.Request.Context(), project.ID, commitHash, commitMessage, payload.Pusher.Name)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	job := deployJob{
+		DeploymentID:  deployment.ID,
+		ProjectID:     project.ID,
+		RepoFullName:  payload.Repository.FullName,
+		Branch:        branch,
+		ScriptName:    project.DeployCommand,
+		ScriptPath:    scriptPath,
+		CommitHash:    commitHash,
+		CommitMessage: commitMessage,
+		Pusher:        payload.Pusher.Name,
 	}
 
 	select {
 	case h.deployQueue <- job:
-		c.JSON(http.StatusAccepted, gin.H{"message": "Despliegue en cola"})
+		c.JSON(http.StatusAccepted, gin.H{
+			"message":       "Despliegue en cola",
+			"deployment_id": deployment.ID,
+		})
 	default:
+		finishedAt := time.Now()
+		h.addDeploymentLogSafe(deployment.ID, 1, LogStreamSystem, "[mabi-ops] ERROR: cola de despliegues llena")
+		h.updateDeploymentSafe(deployment.ID, map[string]any{
+			"status":      DeployStatusFailed,
+			"exit_code":   -1,
+			"duration_ms": int64(0),
+			"finished_at": &finishedAt,
+		})
 		log.Printf("[webhook] Cola de despliegues llena, rechazando deploy de %s (%s)", job.RepoFullName, job.Branch)
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Cola de despliegues llena, intenta más tarde"})
 	}
-}
-
-func (h *Handler) processDeployQueue() {
-	for job := range h.deployQueue {
-		h.executeDeploy(job)
-	}
-}
-
-func (h *Handler) executeDeploy(job deployJob) {
-	defer func() {
-		if r := recover(); r != nil {
-			log.Printf("[deploy] Panic ejecutando script %s (%s/%s): %v", job.ScriptName, job.RepoFullName, job.Branch, r)
-		}
-	}()
-
-	start := time.Now()
-	log.Printf("[deploy] Iniciando deploy proyecto=%d repo=%s branch=%s commit=%s script=%s",
-		job.ProjectID, job.RepoFullName, job.Branch, job.CommitHash, job.ScriptName)
-
-	ctx, cancel := context.WithTimeout(context.Background(), deployTimeout)
-	defer cancel()
-
-	var cmd *exec.Cmd
-	if info, err := os.Stat(job.ScriptPath); err == nil && info.Mode()&0111 != 0 {
-		cmd = exec.CommandContext(ctx, job.ScriptPath)
-	} else {
-		cmd = exec.CommandContext(ctx, "/bin/bash", job.ScriptPath)
-	}
-	cmd.Dir = filepath.Dir(job.ScriptPath)
-
-	output, err := cmd.CombinedOutput()
-	duration := time.Since(start)
-	exitCode := 0
-
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			exitCode = exitErr.ExitCode()
-		} else {
-			exitCode = -1
-		}
-		log.Printf("[deploy] Falló deploy proyecto=%d repo=%s branch=%s exit=%d duracion=%s err=%v\n%s",
-			job.ProjectID, job.RepoFullName, job.Branch, exitCode, duration, err, string(output))
-		return
-	}
-
-	log.Printf("[deploy] Completado deploy proyecto=%d repo=%s branch=%s exit=%d duracion=%s",
-		job.ProjectID, job.RepoFullName, job.Branch, exitCode, duration)
 }
