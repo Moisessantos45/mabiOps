@@ -57,13 +57,24 @@ type Deployment struct {
 	CommitMessage string     `json:"commit_message"`
 	Pusher        string     `json:"pusher"`
 	Status        string     `json:"status" gorm:"not null;default:'pending';index"`
-	Output        string     `json:"output" gorm:"type:text"`
 	ExitCode      int        `json:"exit_code"`
 	DurationMs    int64      `json:"duration_ms"`
 	StartedAt     time.Time  `json:"started_at" gorm:"autoCreateTime"`
 	FinishedAt    *time.Time `json:"finished_at"`
 
-	Project Project `json:"-" gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE;"`
+	Project Project         `json:"-" gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE;"`
+	Logs    []DeploymentLog `json:"logs,omitempty" gorm:"foreignKey:DeploymentID"`
+}
+
+type DeploymentLog struct {
+	ID           uint64    `json:"id" gorm:"primaryKey"`
+	DeploymentID uint64    `json:"deployment_id" gorm:"not null;index"`
+	LineNumber   int       `json:"line_number" gorm:"not null"`
+	Stream       string    `json:"stream" gorm:"not null;size:16;default:'stdout'"`
+	Message      string    `json:"message" gorm:"type:text;not null"`
+	CreatedAt    time.Time `json:"created_at" gorm:"autoCreateTime"`
+
+	Deployment Deployment `json:"-" gorm:"foreignKey:DeploymentID;constraint:OnDelete:CASCADE;"`
 }
 
 var Models = []any{
@@ -71,4 +82,5 @@ var Models = []any{
 	&User{},
 	&Project{},
 	&Deployment{},
+	&DeploymentLog{},
 }
