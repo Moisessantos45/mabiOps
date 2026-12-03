@@ -26,6 +26,9 @@ func ProjectsRoutes(rg *gin.RouterGroup) {
 	{
 		protected.GET("/projects", strict, h.GetAll)
 		protected.GET("/projects/:id", strict, h.GetByID)
+		protected.GET("/projects/:id/deployments", h.GetDeployments)
+		protected.GET("/projects/:id/deployments/:deploymentId", h.GetDeploymentByID)
+		protected.GET("/projects/:id/deployments/:deploymentId/logs", h.GetDeploymentLogs)
 		protected.POST("/projects", strict, h.Create)
 		protected.PATCH("/projects/:id", strict, h.Update)
 		protected.PATCH("/projects/:id/status", strict, h.UpdateStatus)
