@@ -29,6 +29,13 @@ func AuthRoutes(rg *gin.RouterGroup) {
 		// public.POST("/refresh-token-mobile", h.RefreshTokenMobile)
 	}
 
+	preAuth := rg.Group("")
+	preAuth.Use(preAuthMiddleware())
+	preAuth.Use(idempotencyMiddleware())
+	{
+		preAuth.POST("/2fa/verify", strict, h.Verify2FALogin)
+	}
+
 	protected := rg.Group("/")
 	protected.Use(authMiddleware())
 	protected.Use(idempotencyMiddleware())
@@ -39,6 +46,7 @@ func AuthRoutes(rg *gin.RouterGroup) {
 		protected.POST("/verify-email", h.VerifyEmail)
 		protected.PATCH("/reset-password", h.ResetPassword)
 		protected.PATCH("/change-password", h.UpdatePassword)
-
+		protected.POST("/2fa/enable", strict, h.EnableTWOFA)
+		protected.POST("/2fa/disable", strict, h.DisableTWOFA)
 	}
 }
