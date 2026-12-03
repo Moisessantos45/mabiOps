@@ -50,7 +50,7 @@ func (r *PostgresRepository) GetByAuthID(ctx context.Context, authID uint64) (*U
 			users.id,
 			users.first_name,
 			users.last_name,
-			auths.email,
+			auths.email
 		`).
 		Joins("JOIN auths ON auths.id = users.auth_id").
 		Where("users.auth_id = ?", authID).
