@@ -68,10 +68,11 @@ func (r *PostgresRepository) GetByID(ctx context.Context, authID, id uint64) (*I
 	return &item, nil
 }
 
-func (r *PostgresRepository) GetByRepoID(ctx context.Context, repoGithubID int64) (*Item, error) {
-	var item Item
+func (r *PostgresRepository) GetActiveByRepoAndBranch(ctx context.Context, repoGithubID int64, branch string) (*models.Project, error) {
+	var project models.Project
 	err := r.db.WithContext(ctx).
-		Where("repo_github_id = ?", repoGithubID).First(&item).Error
+		Where("repo_github_id = ? AND branch = ? AND active = ?", repoGithubID, branch, true).
+		First(&project).Error
 
 	if err != nil {
 		if errors.Is(helper.TranslateDBError(err), errorsx.ErrNotFound) {
@@ -80,7 +81,7 @@ func (r *PostgresRepository) GetByRepoID(ctx context.Context, repoGithubID int64
 		return nil, helper.TranslateDBError(err)
 	}
 
-	return &item, nil
+	return &project, nil
 }
 
 func (r *PostgresRepository) Create(ctx context.Context, project *models.Project) error {
@@ -95,4 +96,8 @@ func (r *PostgresRepository) UpdateStatus(ctx context.Context, authID, id uint64
 		Where("id = ? AND auth_id = ?", id, authID).Update("active", active).Error)
 }
 
-func (r *PostgresRepository) Delete(ctx context.Context, authID, id uint64) error
+func (r *PostgresRepository) Delete(ctx context.Context, authID, id uint64) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).
+		Where("id = ? AND auth_id = ?", id, authID).
+		Delete(&models.Project{}).Error)
+}

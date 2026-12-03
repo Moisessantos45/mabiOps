@@ -6,6 +6,7 @@ import (
 	"mabiOps/internal/shared/errorsx"
 	"mabiOps/internal/shared/utils"
 	"math"
+	"strings"
 )
 
 type UseCase struct {
@@ -69,18 +70,14 @@ func (u *UseCase) GetByID(ctx context.Context, authID, id uint64) (*Item, error)
 	return project, nil
 }
 
-func (u *UseCase) GetByRepoID(ctx context.Context, repoGithubID int64) (*Item, error) {
-	if repoGithubID == 0 {
+func (u *UseCase) GetActiveByRepoAndBranch(ctx context.Context, repoGithubID int64, branch string) (*models.Project, error) {
+	if repoGithubID == 0 || strings.TrimSpace(branch) == "" {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
 
-	project, err := u.repo.GetByRepoID(ctx, repoGithubID)
+	project, err := u.repo.GetActiveByRepoAndBranch(ctx, repoGithubID, branch)
 	if err != nil {
 		return nil, err
-	}
-
-	if project == nil {
-		return nil, errorsx.NotFound("Proyecto no encontrado")
 	}
 
 	return project, nil
@@ -149,4 +146,10 @@ func (u *UseCase) UpdateStatus(ctx context.Context, authID, id uint64) error {
 	return nil
 }
 
-func (u *UseCase) Delete(ctx context.Context, authID, id uint64) error
+func (u *UseCase) Delete(ctx context.Context, authID, id uint64) error {
+	if authID == 0 || id == 0 {
+		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	return u.repo.Delete(ctx, authID, id)
+}
