@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,4 +31,20 @@ func AppDir() (string, error) {
 		}
 	}
 	return dir, nil
+}
+
+func PathFolderScript(name string) (string, error) {
+	if !validIDPattern.MatchString(name) {
+		return "", fmt.Errorf("invalid script name: %s", name)
+	}
+
+	appDir, err := AppDir()
+	if err != nil {
+		return "", err
+	}
+
+	scriptsDir := filepath.Join(appDir, "scripts")
+	scriptPath := filepath.Join(scriptsDir, name)
+
+	return scriptPath, nil
 }
