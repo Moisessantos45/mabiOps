@@ -42,7 +42,11 @@ func (r *PostgresRepository) GetAll(ctx context.Context, authID uint64, offset, 
 		return []Item{}, 0, nil
 	}
 
-	if err := dataQuery.Offset(offset).Limit(limit).Find(&items).Error; err != nil {
+	if err := dataQuery.
+		Order("created_at DESC").
+		Offset(offset).
+		Limit(limit).
+		Find(&items).Error; err != nil {
 		return nil, 0, helper.TranslateDBError(err)
 	}
 
