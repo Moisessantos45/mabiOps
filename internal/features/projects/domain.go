@@ -77,6 +77,7 @@ func New(authID uint64, repoGithubID int64, repoFullName string, branch string, 
 	}
 
 	return &models.Project{
+		AuthID:        authID,
 		RepoGithubID:  repoGithubID,
 		RepoFullName:  repoFullName,
 		Branch:        branch,
