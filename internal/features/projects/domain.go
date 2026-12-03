@@ -39,7 +39,7 @@ type Service interface {
 	GetAll(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedItem, error)
 	GetByID(ctx context.Context, authID uint64, id uint64) (*Item, error)
 	GetActiveByRepoAndBranch(ctx context.Context, repoGithubID int64, branch string) (*models.Project, error)
-	Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, error)
+	Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, string, error)
 	Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string) error
 	UpdateStatus(ctx context.Context, authID uint64, id uint64) error
 	Delete(ctx context.Context, authID uint64, id uint64) error

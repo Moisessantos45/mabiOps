@@ -59,7 +59,6 @@ type CreateProjectRequest struct {
 	RepoFullName  string `json:"repo_full_name" binding:"required"`
 	Branch        string `json:"branch" binding:"required"`
 	DeployCommand string `json:"deploy_command" binding:"required"`
-	WebhookSecret string `json:"webhook_secret" binding:"required"`
 	Active        *bool  `json:"active,omitempty"`
 }
 
@@ -140,13 +139,13 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	result, err := h.s.Create(c.Request.Context(), userID, req.RepoGithubID, req.RepoFullName, req.Branch, req.DeployCommand, req.Active)
+	result, secret, err := h.s.Create(c.Request.Context(), userID, req.RepoGithubID, req.RepoFullName, req.Branch, req.DeployCommand, req.Active)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"data": result, "message": "Proyecto creado exitosamente"})
+	c.JSON(http.StatusCreated, gin.H{"data": result, "webhook_secret": secret, "message": "Proyecto creado exitosamente"})
 }
 
 func (h *Handler) Update(c *gin.Context) {

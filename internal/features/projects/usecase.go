@@ -13,7 +13,7 @@ type UseCase struct {
 	repo Repository
 }
 
-func NewUseCase(repo Repository) *UseCase {
+func NewUseCase(repo Repository) Service {
 	return &UseCase{repo: repo}
 }
 
@@ -83,26 +83,26 @@ func (u *UseCase) GetActiveByRepoAndBranch(ctx context.Context, repoGithubID int
 	return project, nil
 }
 
-func (u *UseCase) Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, error) {
+func (u *UseCase) Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, string, error) {
 	if authID == 0 {
-		return nil, errorsx.BadRequest("Parámetros inválidos")
+		return nil, "", errorsx.BadRequest("Parámetros inválidos")
 	}
 
 	webhookSecret, err := utils.GenerateWebhookSecret()
 	if err != nil {
-		return nil, errorsx.Internal("Error generating webhook secret", err)
+		return nil, "", errorsx.Internal("Error generating webhook secret", err)
 	}
 
 	newProject, err := New(authID, repoGithubID, repoFullName, branch, deployCommand, webhookSecret, active)
 	if err != nil {
-		return nil, errorsx.BadRequest(err.Error())
+		return nil, "", errorsx.BadRequest(err.Error())
 	}
 
 	if err := u.repo.Create(ctx, newProject); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
-	return newProject, nil
+	return newProject, webhookSecret, nil
 
 }
 
