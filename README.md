@@ -24,12 +24,22 @@ Este proyecto está pensado como una **solución personal**. Aunque existen much
 - **Trazabilidad de despliegues**: registra cada ejecución con:
   - Commit (`commit_hash`, `commit_message`) y quién lo empujó (`pusher`).
   - Estado del despliegue (`status`) y código de salida (`exit_code`).
-  - Salida completa del comando (`output`) para auditoría y depuración.
+  - Logs paso a paso en tabla hija (`deployment_logs`) con `line_number`, `stream` (`stdout`/`stderr`/`system`), `message` sanitizado (sin rutas del servidor ni códigos ANSI) y `created_at`.
   - Duración (`duration_ms`) y marcas de tiempo (`started_at`, `finished_at`).
+- **Notificaciones en tiempo real (SSE)**: avisa al frontend mediante Server-Sent Events (`GET /api/v1/projects/events`) cada vez que un proyecto cambia de estado (`pending`, `running`, `success`, `failed`) para mostrar indicadores de carga al instante.
 - **Seguridad integrada**:
-  - Autenticación con tokens **PASETO** y soporte para **2FA (TOTP)**.
+  - Autenticación con tokens **PASETO** y soporte para **2FA (TOTP)** (obligatorio también para editar, activar/desactivar o eliminar proyectos).
   - Secretos individuales por proyecto para validar webhooks.
   - Rate limiting con **Redis** (patrón Token Bucket atómico en Lua con fallback automático en memoria).
+
+## ¿Por qué Server-Sent Events (SSE)?
+
+Para reflejar en tiempo real en el frontend cuándo un proyecto está desplegándose (mostrar un estado de carga en su tarjeta y actualizarlo al terminar), se eligió **SSE** frente a WebSockets o *polling* periódico por estas razones:
+
+- **Flujo unidireccional (servidor → cliente)**: aquí solo el backend necesita empujar avisos de estado (`pending` → `running` → `success`/`failed`) cuando entra un webhook; WebSockets añadiría complejidad bidireccional innecesaria.
+- **100% nativo sobre HTTP**: no requiere dependencias externas en Go (`http.Flusher` sobre Gin) ni librerías en el frontend (usa `EventSource` nativo del navegador).
+- **Reconexión automática y menor carga**: el navegador reconecta el stream solo si se corta la red y evita peticiones repetitivas innecesarias (*polling*) cuando no hay despliegues en curso.
+- **Sencillo de asegurar detrás de Nginx**: funciona sobre el mismo dominio HTTPS reutilizando la cookie `HttpOnly` (`withCredentials: true`), segmentado por usuario (`auth_id`), con heartbeat periódico (`: ping`), exclusión de `gzip` y `X-Accel-Buffering: no` para entrega instantánea.
 
 ## Stack tecnológico
 
@@ -44,12 +54,13 @@ Este proyecto está pensado como una **solución personal**. Aunque existen much
 .
 ├── cmd/                     # Utilidades CLI (generación de hashes bcrypt y secretos 2FA; ver cmd/README.md)
 ├── config/                  # Conexión a SQLite, inicialización, seed, Redis y correo
+├── docs/                    # Documentación detallada por feature (auth.md, user.md, projects.md)
 ├── internal/
 │   ├── features/
 │   │   ├── auth/            # Autenticación, sesiones y 2FA
-│   │   ├── projects/        # Gestión de proyectos y webhook de despliegues
+│   │   ├── projects/        # Gestión de proyectos, webhooks, runner de scripts, logs y SSE
 │   │   └── user/            # Gestión de usuarios
-│   ├── models/              # Modelos GORM (Auth, User, Project, Deployment)
+│   ├── models/              # Modelos GORM (Auth, User, Project, Deployment, DeploymentLog)
 │   ├── routes/              # Registro de rutas HTTP
 │   └── shared/              # Middlewares (rate limit, recovery, request ID), helpers y utilidades
 ├── sql/                     # Scripts SQL auxiliares (alta manual de usuario)
