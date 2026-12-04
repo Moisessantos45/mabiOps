@@ -28,11 +28,11 @@ type Service interface {
 	GetIDByAuthID(ctx context.Context, authID uint64) (uint64, error)
 	GetByAuthID(ctx context.Context, authID uint64) (*UserDetail, error)
 	GetEmailByID(ctx context.Context, id uint64) (string, error)
-	CompleteProfile(ctx context.Context, authID uint64, firstName string, lastName string, phone string) (*models.User, error)
-	Update(ctx context.Context, authID uint64, firstName *string, lastName *string, phone *string) error
+	CompleteProfile(ctx context.Context, authID uint64, firstName string, lastName string) (*models.User, error)
+	Update(ctx context.Context, authID uint64, firstName *string, lastName *string) error
 }
 
-func New(authID uint64, firstName string, lastName string, phone string) (*models.User, error) {
+func New(authID uint64, firstName string, lastName string) (*models.User, error) {
 	if authID == 0 {
 		return nil, fmt.Errorf("invalid authID: %d", authID)
 	}
@@ -45,10 +45,6 @@ func New(authID uint64, firstName string, lastName string, phone string) (*model
 		return nil, fmt.Errorf("invalid lastName: %s", lastName)
 	}
 
-	if strings.TrimSpace(phone) == "" {
-		return nil, fmt.Errorf("invalid phone: %s", phone)
-	}
-
 	return &models.User{
 		AuthID:    authID,
 		FirstName: firstName,
@@ -56,7 +52,7 @@ func New(authID uint64, firstName string, lastName string, phone string) (*model
 	}, nil
 }
 
-func BuildUserUpdateData(firstName *string, lastName *string, phone *string) map[string]any {
+func BuildUserUpdateData(firstName *string, lastName *string) map[string]any {
 	updateData := make(map[string]any)
 
 	if firstName != nil && *firstName != "" {

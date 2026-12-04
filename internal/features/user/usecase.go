@@ -92,12 +92,12 @@ func (uc *UseCase) GetEmailByID(ctx context.Context, id uint64) (string, error) 
 	return uc.repo.GetEmailByID(ctx, id)
 }
 
-func (uc *UseCase) CompleteProfile(ctx context.Context, authID uint64, firstName, lastName string, phone string) (*models.User, error) {
+func (uc *UseCase) CompleteProfile(ctx context.Context, authID uint64, firstName, lastName string) (*models.User, error) {
 	if authID == 0 {
 		return nil, fmt.Errorf("invalid authID: %d", authID)
 	}
 
-	newUser, err := New(authID, firstName, lastName, phone)
+	newUser, err := New(authID, firstName, lastName)
 	if err != nil {
 		log.Printf("Error creating user: %v", err)
 		return nil, err
@@ -127,12 +127,12 @@ func (uc *UseCase) CompleteProfile(ctx context.Context, authID uint64, firstName
 	return newUser, nil
 }
 
-func (uc *UseCase) Update(ctx context.Context, authID uint64, firstName *string, lastName *string, phone *string) error {
+func (uc *UseCase) Update(ctx context.Context, authID uint64, firstName *string, lastName *string) error {
 	if authID == 0 {
 		return nil
 	}
 
-	updateData := BuildUserUpdateData(firstName, lastName, phone)
+	updateData := BuildUserUpdateData(firstName, lastName)
 
 	err := uc.repo.Update(ctx, authID, updateData)
 	if err != nil {

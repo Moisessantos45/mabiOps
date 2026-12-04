@@ -13,13 +13,11 @@ import (
 type CompleteProfileRequest struct {
 	FirstName string `json:"first_name" binding:"required,min=2,max=100"`
 	LastName  string `json:"last_name" binding:"required,min=2,max=100"`
-	Phone     string `json:"phone" binding:"required,min=7,max=20"`
 }
 
 type UpdateRequest struct {
 	FirstName string `json:"first_name" binding:"omitempty,min=2,max=100"`
 	LastName  string `json:"last_name" binding:"omitempty,min=2,max=100"`
-	Phone     string `json:"phone" binding:"omitempty,min=7,max=20"`
 }
 
 type Handler struct {
@@ -44,7 +42,7 @@ func (h *Handler) CompleteProfile(c *gin.Context) {
 		return
 	}
 
-	profile, err := h.s.CompleteProfile(ctx, authID, req.FirstName, req.LastName, req.Phone)
+	profile, err := h.s.CompleteProfile(ctx, authID, req.FirstName, req.LastName)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -86,7 +84,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	if err = h.s.Update(c.Request.Context(), authID, &req.FirstName, &req.LastName, &req.Phone); err != nil {
+	if err = h.s.Update(c.Request.Context(), authID, &req.FirstName, &req.LastName); err != nil {
 		helper.RespondError(c, err)
 		return
 	}
