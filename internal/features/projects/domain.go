@@ -76,9 +76,9 @@ type Service interface {
 	GetByID(ctx context.Context, authID uint64, id uint64) (*Item, error)
 	GetActiveByRepoAndBranch(ctx context.Context, repoGithubID int64, branch string) (*models.Project, error)
 	Create(ctx context.Context, authID uint64, repoGithubID int64, repoFullName string, branch string, deployCommand string, active *bool) (*models.Project, string, error)
-	Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string) error
-	UpdateStatus(ctx context.Context, authID uint64, id uint64) error
-	Delete(ctx context.Context, authID uint64, id uint64) error
+	Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string, totpCode string) error
+	UpdateStatus(ctx context.Context, authID uint64, id uint64, totpCode string) error
+	Delete(ctx context.Context, authID uint64, id uint64, totpCode string) error
 
 	CreateDeployment(ctx context.Context, projectID uint64, commitHash, commitMessage, pusher string) (*models.Deployment, error)
 	UpdateDeployment(ctx context.Context, id uint64, data map[string]any) error

@@ -105,9 +105,9 @@ Todos los endpoints están protegidos por un rate limiter global en Redis (`5 re
 | `GET` | `/api/v1/projects/:id/deployments/:deploymentId` | Bearer Token | Global | Obtiene el detalle de un despliegue junto con sus registros ordenados en `logs`. |
 | `GET` | `/api/v1/projects/:id/deployments/:deploymentId/logs` | Bearer Token | Global | Obtiene únicamente los logs línea por línea (`line_number`, `stream`, `message`, `created_at`) de un despliegue. |
 | `POST` | `/api/v1/projects` | Bearer Token | Estricto (10/min) | Registra un proyecto (repo de GitHub, rama, nombre de script) y genera su secreto de webhook. |
-| `PATCH` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Actualiza repositorio, rama o nombre del script de despliegue. |
-| `PATCH` | `/api/v1/projects/:id/status` | Bearer Token | Estricto (10/min) | Alterna el estado activo/inactivo del proyecto. |
-| `DELETE` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Elimina un proyecto del usuario autenticado. |
+| `PATCH` | `/api/v1/projects/:id` | Bearer Token + 2FA (`code`) | Estricto (10/min) | Actualiza repositorio, rama o nombre del script de despliegue (requiere código TOTP). |
+| `PATCH` | `/api/v1/projects/:id/status` | Bearer Token + 2FA (`code`) | Estricto (10/min) | Alterna el estado activo/inactivo del proyecto (requiere código TOTP). |
+| `DELETE` | `/api/v1/projects/:id` | Bearer Token + 2FA (`code` o `X-2FA-Code`) | Estricto (10/min) | Elimina un proyecto del usuario autenticado (requiere código TOTP). |
 
 ## Ejecución local
 

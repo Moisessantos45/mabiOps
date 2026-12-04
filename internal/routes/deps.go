@@ -43,7 +43,7 @@ func Init() {
 	userUc = user.NewUseCase(uRp, authUc, rd)
 
 	pRp := projects.NewPostgresRepository(db.DB)
-	projectsUc = projects.NewUseCase(pRp)
+	projectsUc = projects.NewUseCase(pRp, authUc)
 }
 
 func authMiddleware() gin.HandlerFunc {

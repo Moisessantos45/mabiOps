@@ -63,6 +63,11 @@ type UpdateProjectRequest struct {
 	RepoFullName  *string `json:"repo_full_name,omitempty"`
 	Branch        *string `json:"branch,omitempty"`
 	DeployCommand *string `json:"deploy_command,omitempty"`
+	Code          string  `json:"code" binding:"required"`
+}
+
+type UpdateProjectStatusRequest struct {
+	Code string `json:"code" binding:"required"`
 }
 
 type Handler struct {
@@ -164,7 +169,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	err = h.s.Update(c.Request.Context(), userID, id, req.RepoFullName, req.Branch, req.DeployCommand)
+	err = h.s.Update(c.Request.Context(), userID, id, req.RepoFullName, req.Branch, req.DeployCommand, req.Code)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -186,7 +191,13 @@ func (h *Handler) UpdateStatus(c *gin.Context) {
 		return
 	}
 
-	err = h.s.UpdateStatus(c.Request.Context(), userID, id)
+	var req UpdateProjectStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		helper.RespondError(c, errorsx.BadRequest(err.Error()))
+		return
+	}
+
+	err = h.s.UpdateStatus(c.Request.Context(), userID, id, req.Code)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -208,7 +219,17 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 
-	err = h.s.Delete(c.Request.Context(), userID, id)
+	code := strings.TrimSpace(c.GetHeader("X-2FA-Code"))
+	if code == "" {
+		var req UpdateProjectStatusRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			helper.RespondError(c, errorsx.BadRequest(err.Error()))
+			return
+		}
+		code = req.Code
+	}
+
+	err = h.s.Delete(c.Request.Context(), userID, id, code)
 	if err != nil {
 		helper.RespondError(c, err)
 		return

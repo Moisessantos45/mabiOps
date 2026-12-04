@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"mabiOps/internal/features/auth"
 	"mabiOps/internal/models"
 	"mabiOps/internal/shared/errorsx"
 	"mabiOps/internal/shared/utils"
@@ -10,11 +11,33 @@ import (
 )
 
 type UseCase struct {
-	repo Repository
+	repo   Repository
+	ucAuth auth.Service
 }
 
-func NewUseCase(repo Repository) Service {
-	return &UseCase{repo: repo}
+func NewUseCase(repo Repository, ucAuth auth.Service) Service {
+	return &UseCase{repo: repo, ucAuth: ucAuth}
+}
+
+func (u *UseCase) verify2FA(authID uint64, totpCode string) error {
+	code := strings.TrimSpace(totpCode)
+	if code == "" {
+		return errorsx.BadRequest("El código 2FA es obligatorio")
+	}
+
+	if u.ucAuth == nil {
+		return errorsx.Internal("Servicio de autenticación no disponible", nil)
+	}
+
+	valid, err := u.ucAuth.VerifyTOTP(authID, code)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return errorsx.Unauthorized("Código 2FA inválido")
+	}
+
+	return nil
 }
 
 func (u *UseCase) GetAll(ctx context.Context, authID uint64, page int, pageSize int) (*PaginatedItem, error) {
@@ -106,9 +129,13 @@ func (u *UseCase) Create(ctx context.Context, authID uint64, repoGithubID int64,
 
 }
 
-func (u *UseCase) Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string) error {
+func (u *UseCase) Update(ctx context.Context, authID uint64, id uint64, repoFullName *string, branch *string, deployCommand *string, totpCode string) error {
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	if err := u.verify2FA(authID, totpCode); err != nil {
+		return err
 	}
 
 	data := BuildUpdateData(repoFullName, branch, deployCommand)
@@ -123,9 +150,13 @@ func (u *UseCase) Update(ctx context.Context, authID uint64, id uint64, repoFull
 	return nil
 }
 
-func (u *UseCase) UpdateStatus(ctx context.Context, authID, id uint64) error {
+func (u *UseCase) UpdateStatus(ctx context.Context, authID, id uint64, totpCode string) error {
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	if err := u.verify2FA(authID, totpCode); err != nil {
+		return err
 	}
 
 	project, err := u.repo.GetByID(ctx, authID, id)
@@ -146,9 +177,13 @@ func (u *UseCase) UpdateStatus(ctx context.Context, authID, id uint64) error {
 	return nil
 }
 
-func (u *UseCase) Delete(ctx context.Context, authID, id uint64) error {
+func (u *UseCase) Delete(ctx context.Context, authID, id uint64, totpCode string) error {
 	if authID == 0 || id == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	if err := u.verify2FA(authID, totpCode); err != nil {
+		return err
 	}
 
 	return u.repo.Delete(ctx, authID, id)
