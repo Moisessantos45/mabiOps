@@ -99,6 +99,7 @@ Todos los endpoints están protegidos por un rate limiter global en Redis (`5 re
 | Método | Ruta | Autenticación | Rate limit | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/github/webhook` | Firma HMAC-SHA256 (`X-Hub-Signature-256`) | Webhook (1/s, burst 20) | Escucha eventos `push` de GitHub, resuelve el script del proyecto y encola el despliegue (`202 Accepted`). |
+| `GET` | `/api/v1/projects/events` | Cookie `refresh_token`, Bearer o `?token=` | Global | Stream **SSE** (`text/event-stream`) en tiempo real con cambios de estado de despliegue (`pending`, `running`, `success`, `failed`) por usuario. |
 | `GET` | `/api/v1/projects` | Bearer Token | Estricto (10/min) | Lista paginada de proyectos del usuario autenticado. |
 | `GET` | `/api/v1/projects/:id` | Bearer Token | Estricto (10/min) | Obtiene el detalle de un proyecto por ID. |
 | `GET` | `/api/v1/projects/:id/deployments` | Bearer Token | Global | Lista paginada del historial de despliegues de un proyecto (estado, commit, duración, `exit_code`). |

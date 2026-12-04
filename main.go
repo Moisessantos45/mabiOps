@@ -80,7 +80,7 @@ func main() {
 	}
 
 	r.Use(gzip.Gzip(gzip.DefaultCompression,
-		gzip.WithExcludedPaths([]string{"/health", "/api/test"}),
+		gzip.WithExcludedPaths([]string{"/health", "/api/test", "/api/v1/projects/events"}),
 		gzip.WithExcludedExtensions([]string{".png", ".gif", ".jpeg", ".jpg", ".webp", ".zip", ".gz"}),
 	))
 	r.Use(ginhelmet.Default())

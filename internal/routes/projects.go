@@ -18,6 +18,7 @@ func ProjectsRoutes(rg *gin.RouterGroup) {
 	webhookLimiter := middleware.RateLimiterRedis(config.Rdb, "github_webhook", rate.Every(time.Second), 20)
 
 	rg.POST("/github/webhook", webhookLimiter, h.GithubWebhook)
+	rg.GET("/projects/events", sseAuthMiddleware(), h.StreamEvents)
 
 	protected := rg.Group("/")
 	protected.Use(authMiddleware())

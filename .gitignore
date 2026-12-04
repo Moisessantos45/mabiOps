@@ -5,3 +5,5 @@ sql/
 cmd/
 scripts/
 bash/
+
+docs/

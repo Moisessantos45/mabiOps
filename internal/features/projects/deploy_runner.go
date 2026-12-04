@@ -18,10 +18,73 @@ import (
 )
 
 const (
-	maxDeployLogLines = 2000
-	maxLogLineBytes   = 256 * 1024 // 256 KiB por línea
-	dbUpdateTimeout   = 5 * time.Second
+	maxDeployLogLines  = 2000
+	maxLogLineBytes    = 256 * 1024 // 256 KiB por línea
+	dbUpdateTimeout    = 5 * time.Second
+	sseHeartbeatPeriod = 25 * time.Second
 )
+
+type DeployEvent struct {
+	ProjectID    uint64 `json:"project_id"`
+	DeploymentID uint64 `json:"deployment_id"`
+	RepoFullName string `json:"repo_full_name"`
+	Branch       string `json:"branch"`
+	Status       string `json:"status"`
+	ExitCode     int    `json:"exit_code,omitempty"`
+	DurationMs   int64  `json:"duration_ms,omitempty"`
+	Message      string `json:"message"`
+}
+
+type deployEventHub struct {
+	mu      sync.RWMutex
+	clients map[uint64]map[chan DeployEvent]struct{}
+}
+
+func newDeployEventHub() *deployEventHub {
+	return &deployEventHub{
+		clients: make(map[uint64]map[chan DeployEvent]struct{}),
+	}
+}
+
+func (hub *deployEventHub) subscribe(authID uint64) (chan DeployEvent, func()) {
+	ch := make(chan DeployEvent, 16)
+
+	hub.mu.Lock()
+	if hub.clients[authID] == nil {
+		hub.clients[authID] = make(map[chan DeployEvent]struct{})
+	}
+	hub.clients[authID][ch] = struct{}{}
+	hub.mu.Unlock()
+
+	unsubscribe := func() {
+		hub.mu.Lock()
+		if subs, ok := hub.clients[authID]; ok {
+			delete(subs, ch)
+			if len(subs) == 0 {
+				delete(hub.clients, authID)
+			}
+		}
+		hub.mu.Unlock()
+	}
+
+	return ch, unsubscribe
+}
+
+func (hub *deployEventHub) publish(authID uint64, evt DeployEvent) {
+	if hub == nil || authID == 0 {
+		return
+	}
+
+	hub.mu.RLock()
+	subs := hub.clients[authID]
+	for ch := range subs {
+		select {
+		case ch <- evt:
+		default:
+		}
+	}
+	hub.mu.RUnlock()
+}
 
 var (
 	// Coincide con rutas absolutas Unix de 2+ segmentos (/a/b/c) o rutas con ~/a/b
@@ -163,12 +226,23 @@ func (h *Handler) executeDeploy(job deployJob) {
 	defer func() {
 		if r := recover(); r != nil {
 			finishedAt := time.Now()
+			durationMs := finishedAt.Sub(start).Milliseconds()
 			recorder.Record(LogStreamSystem, fmt.Sprintf("[mabi-ops] PANIC: %v", r))
 			h.updateDeploymentSafe(job.DeploymentID, map[string]any{
 				"status":      DeployStatusFailed,
 				"exit_code":   -1,
-				"duration_ms": finishedAt.Sub(start).Milliseconds(),
+				"duration_ms": durationMs,
 				"finished_at": &finishedAt,
+			})
+			h.events.publish(job.AuthID, DeployEvent{
+				ProjectID:    job.ProjectID,
+				DeploymentID: job.DeploymentID,
+				RepoFullName: job.RepoFullName,
+				Branch:       job.Branch,
+				Status:       DeployStatusFailed,
+				ExitCode:     -1,
+				DurationMs:   durationMs,
+				Message:      "Despliegue fallido",
 			})
 			log.Printf("[deploy] Panic ejecutando script %s (%s/%s): %v", job.ScriptName, job.RepoFullName, job.Branch, r)
 		}
@@ -180,6 +254,14 @@ func (h *Handler) executeDeploy(job deployJob) {
 	h.updateDeploymentSafe(job.DeploymentID, map[string]any{
 		"status":     DeployStatusRunning,
 		"started_at": start,
+	})
+	h.events.publish(job.AuthID, DeployEvent{
+		ProjectID:    job.ProjectID,
+		DeploymentID: job.DeploymentID,
+		RepoFullName: job.RepoFullName,
+		Branch:       job.Branch,
+		Status:       DeployStatusRunning,
+		Message:      "Despliegue en progreso",
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), deployTimeout)
@@ -248,6 +330,21 @@ func (h *Handler) executeDeploy(job deployJob) {
 		"finished_at": &finishedAt,
 	})
 
+	eventMessage := "Despliegue completado"
+	if status == DeployStatusFailed {
+		eventMessage = "Despliegue fallido"
+	}
+	h.events.publish(job.AuthID, DeployEvent{
+		ProjectID:    job.ProjectID,
+		DeploymentID: job.DeploymentID,
+		RepoFullName: job.RepoFullName,
+		Branch:       job.Branch,
+		Status:       status,
+		ExitCode:     exitCode,
+		DurationMs:   duration.Milliseconds(),
+		Message:      eventMessage,
+	})
+
 	if status == DeployStatusFailed {
 		log.Printf("[deploy] Falló deploy id=%d proyecto=%d repo=%s branch=%s exit=%d duracion=%s err=%v",
 			job.DeploymentID, job.ProjectID, job.RepoFullName, job.Branch, exitCode, duration, err)
@@ -260,12 +357,23 @@ func (h *Handler) executeDeploy(job deployJob) {
 
 func (h *Handler) failDeploy(job deployJob, start time.Time, recorder *deployLogRecorder, exitCode int, msg string, err error) {
 	finishedAt := time.Now()
+	durationMs := finishedAt.Sub(start).Milliseconds()
 	recorder.Record(LogStreamSystem, msg)
 	h.updateDeploymentSafe(job.DeploymentID, map[string]any{
 		"status":      DeployStatusFailed,
 		"exit_code":   exitCode,
-		"duration_ms": finishedAt.Sub(start).Milliseconds(),
+		"duration_ms": durationMs,
 		"finished_at": &finishedAt,
+	})
+	h.events.publish(job.AuthID, DeployEvent{
+		ProjectID:    job.ProjectID,
+		DeploymentID: job.DeploymentID,
+		RepoFullName: job.RepoFullName,
+		Branch:       job.Branch,
+		Status:       DeployStatusFailed,
+		ExitCode:     exitCode,
+		DurationMs:   durationMs,
+		Message:      "Despliegue fallido",
 	})
 	log.Printf("[deploy] No se pudo ejecutar deploy id=%d proyecto=%d err=%v", job.DeploymentID, job.ProjectID, err)
 }

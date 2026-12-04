@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"mabiOps/internal/shared/errorsx"
@@ -40,6 +41,7 @@ type githubWebhookPayload struct {
 }
 
 type deployJob struct {
+	AuthID        uint64
 	DeploymentID  uint64
 	ProjectID     uint64
 	RepoFullName  string
@@ -73,12 +75,14 @@ type UpdateProjectStatusRequest struct {
 type Handler struct {
 	s           Service
 	deployQueue chan deployJob
+	events      *deployEventHub
 }
 
 func NewHandler(s Service) *Handler {
 	h := &Handler{
 		s:           s,
 		deployQueue: make(chan deployJob, deployQueueSize),
+		events:      newDeployEventHub(),
 	}
 	go h.processDeployQueue()
 	return h
@@ -322,6 +326,57 @@ func (h *Handler) GetDeploymentLogs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": logs, "message": "Logs del despliegue obtenidos exitosamente"})
 }
 
+func (h *Handler) StreamEvents(c *gin.Context) {
+	_, userID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		jwtError(c, err)
+		return
+	}
+
+	flusher, ok := c.Writer.(http.Flusher)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "SSE no soportado"})
+		return
+	}
+
+	// Desactiva el WriteTimeout global (60s) únicamente para esta conexión SSE.
+	rc := http.NewResponseController(c.Writer)
+	_ = rc.SetWriteDeadline(time.Time{})
+
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache, no-transform")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+
+	ch, unsubscribe := h.events.subscribe(userID)
+	defer unsubscribe()
+
+	// Comentario inicial para abrir el stream y disparar onopen en el navegador sin invocar onmessage.
+	_, _ = fmt.Fprint(c.Writer, ": connected\n\n")
+	flusher.Flush()
+
+	heartbeat := time.NewTicker(sseHeartbeatPeriod)
+	defer heartbeat.Stop()
+
+	ctxDone := c.Request.Context().Done()
+	for {
+		select {
+		case evt := <-ch:
+			payload, err := json.Marshal(evt)
+			if err != nil {
+				continue
+			}
+			_, _ = fmt.Fprintf(c.Writer, "data: %s\n\n", payload)
+			flusher.Flush()
+		case <-heartbeat.C:
+			_, _ = fmt.Fprint(c.Writer, ": ping\n\n")
+			flusher.Flush()
+		case <-ctxDone:
+			return
+		}
+	}
+}
+
 func verifyGithubSignature(payload []byte, signatureHeader, secret string) bool {
 	if secret == "" || !strings.HasPrefix(signatureHeader, "sha256=") {
 		return false
@@ -418,6 +473,7 @@ func (h *Handler) GithubWebhook(c *gin.Context) {
 	}
 
 	job := deployJob{
+		AuthID:        project.AuthID,
 		DeploymentID:  deployment.ID,
 		ProjectID:     project.ID,
 		RepoFullName:  payload.Repository.FullName,
@@ -431,6 +487,14 @@ func (h *Handler) GithubWebhook(c *gin.Context) {
 
 	select {
 	case h.deployQueue <- job:
+		h.events.publish(project.AuthID, DeployEvent{
+			ProjectID:    project.ID,
+			DeploymentID: deployment.ID,
+			RepoFullName: payload.Repository.FullName,
+			Branch:       branch,
+			Status:       DeployStatusPending,
+			Message:      "Despliegue en cola",
+		})
 		c.JSON(http.StatusAccepted, gin.H{
 			"message":       "Despliegue en cola",
 			"deployment_id": deployment.ID,
