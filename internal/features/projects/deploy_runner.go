@@ -27,8 +27,12 @@ var (
 	// Coincide con rutas absolutas Unix de 2+ segmentos (/a/b/c) o rutas con ~/a/b
 	// precedidas por inicio de línea o un delimitador, sin tocar URLs (https://...).
 	unixPathPattern = regexp.MustCompile(`(^|[\s'"(=:\[,])((?:~)?/(?:[A-Za-z0-9._@+-]+/)+[A-Za-z0-9._@+-]+/?)`)
-	userHomeDirOnce sync.Once
-	cachedHomeDir   string
+	// Códigos de escape ANSI (colores/estilos de terminal de pm2, bun, git, etc.).
+	ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]`)
+	// Líneas puramente decorativas (bordes de tablas de PM2, separadores === / ---).
+	decorativeLinePattern = regexp.MustCompile(`^[\s─━│┃┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬+\-=*_~|]+$`)
+	userHomeDirOnce       sync.Once
+	cachedHomeDir         string
 )
 
 func getUserHomeDir() string {
@@ -92,8 +96,9 @@ func (r *deployLogRecorder) Record(stream, message string) {
 		return
 	}
 
-	clean := sanitizeDeployOutput(strings.TrimRight(message, "\r"))
-	if strings.TrimSpace(clean) == "" {
+	clean := ansiEscapePattern.ReplaceAllString(message, "")
+	clean = sanitizeDeployOutput(strings.TrimRight(clean, "\r"))
+	if strings.TrimSpace(clean) == "" || decorativeLinePattern.MatchString(clean) {
 		return
 	}
 
