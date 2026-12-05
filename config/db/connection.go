@@ -10,10 +10,27 @@ import (
 
 var DB *gorm.DB
 
+const sqliteDSN = "file:database.db?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL&_cache_size=-20000&_foreign_keys=ON&_txlock=immediate"
+
 func Connect() error {
-	db, err := gorm.Open(sqlite.Open("database.db"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(sqliteDSN), &gorm.Config{
+		PrepareStmt:    true,
+		TranslateError: true,
+	})
 	if err != nil {
 		return err
+	}
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+
+	sqlDB.SetMaxOpenConns(1)
+	sqlDB.SetMaxIdleConns(1)
+
+	if err := db.Exec("PRAGMA temp_store = MEMORY").Error; err != nil {
+		return fmt.Errorf("error setting PRAGMA temp_store: %w", err)
 	}
 
 	DB = db
@@ -22,6 +39,10 @@ func Connect() error {
 
 func CloseDB() {
 	if DB != nil {
+		if err := DB.Exec("PRAGMA optimize").Error; err != nil {
+			fmt.Println("Error running PRAGMA optimize:", err)
+		}
+
 		sqlDB, err := DB.DB()
 		if err != nil {
 			fmt.Println("Error closing database:", err)

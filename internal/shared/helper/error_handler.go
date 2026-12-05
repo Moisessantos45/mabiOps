@@ -19,6 +19,10 @@ func TranslateDBError(err error) error {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		return errorsx.ErrNotFound
+	case errors.Is(err, gorm.ErrDuplicatedKey):
+		return errorsx.ErrAlreadyExists
+	case errors.Is(err, gorm.ErrForeignKeyViolated):
+		return errorsx.ErrInvalidReference
 	case errors.Is(err, context.Canceled):
 		return errorsx.ErrCanceled
 	case errors.Is(err, context.DeadlineExceeded):
