@@ -106,11 +106,11 @@ func (uc *UseCase) CompleteProfile(ctx context.Context, authID uint64, firstName
 	log.Printf("Creating user with AuthID: %d", newUser.AuthID)
 
 	err = uc.repo.WithTransaction(func(repo *PostgresRepository) error {
-		if err := uc.repo.Create(ctx, newUser); err != nil {
+		if err := repo.Create(ctx, newUser); err != nil {
 			return err
 		}
 
-		if err := repo.ChangeCompletedProfile(newUser.AuthID, true); err != nil {
+		if err := repo.ChangeCompletedProfile(ctx, newUser.AuthID, true); err != nil {
 			return errorsx.Internal("Error al actualizar el perfil", err)
 		}
 

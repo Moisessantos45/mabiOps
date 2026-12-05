@@ -21,7 +21,7 @@ type Repository interface {
 	GetEmailByID(ctx context.Context, id uint64) (string, error)
 	Create(ctx context.Context, user *models.User) error
 	Update(ctx context.Context, authID uint64, data map[string]any) error
-	ChangeCompletedProfile(id uint64, complete bool) error
+	ChangeCompletedProfile(ctx context.Context, id uint64, complete bool) error
 }
 
 type Service interface {

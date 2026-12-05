@@ -85,7 +85,7 @@ func (r *PostgresRepository) GetEmailByID(ctx context.Context, id uint64) (strin
 }
 
 func (r *PostgresRepository) Create(ctx context.Context, user *models.User) error {
-	return r.db.WithContext(ctx).Create(user).Error
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(user).Error)
 }
 
 func (r *PostgresRepository) Update(ctx context.Context, authID uint64, data map[string]any) error {
@@ -105,6 +105,6 @@ func (r *PostgresRepository) Update(ctx context.Context, authID uint64, data map
 	return nil
 }
 
-func (r *PostgresRepository) ChangeCompletedProfile(userId uint64, complete bool) error {
-	return r.db.Model(&models.Auth{}).Where("id = ?", userId).Update("full_profile", complete).Error
+func (r *PostgresRepository) ChangeCompletedProfile(ctx context.Context, userId uint64, complete bool) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Model(&models.Auth{}).Where("id = ?", userId).Update("full_profile", complete).Error)
 }
