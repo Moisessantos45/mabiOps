@@ -66,23 +66,27 @@ func main() {
 	HOST_API_PROD := os.Getenv("HOST_API_PROD")
 	HOST_API_PROD_WWW := os.Getenv("HOST_API_PROD_WWW")
 
+	isProd := strings.TrimSpace(os.Getenv("GO_ENV")) == "prod"
+
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(middleware.RequestIDMiddleware())
-	r.Use(gin.Logger(), middleware.SafeRecovery())
+	r.Use(middleware.SlogLoggerMiddleware(isProd), middleware.SafeRecovery())
 	r.HandleMethodNotAllowed = true
 	r.NoRoute(middleware.NotFound)
 	r.NoMethod(middleware.MethodNotAllowed)
-	if strings.TrimSpace(os.Getenv("GO_ENV")) == "prod" {
+	if isProd {
 		_ = r.SetTrustedProxies([]string{"127.0.0.1", "::1"})
 	} else {
 		_ = r.SetTrustedProxies(nil)
 	}
 
-	r.Use(gzip.Gzip(gzip.DefaultCompression,
-		gzip.WithExcludedPaths([]string{"/health", "/api/test", "/api/v1/projects/events"}),
-		gzip.WithExcludedExtensions([]string{".png", ".gif", ".jpeg", ".jpg", ".webp", ".zip", ".gz"}),
-	))
+	if !isProd || os.Getenv("ENABLE_GIN_GZIP") == "true" {
+		r.Use(gzip.Gzip(gzip.DefaultCompression,
+			gzip.WithExcludedPaths([]string{"/health", "/ready", "/api/test", "/api/v1/projects/events"}),
+			gzip.WithExcludedExtensions([]string{".png", ".gif", ".jpeg", ".jpg", ".webp", ".zip", ".gz"}),
+		))
+	}
 	r.Use(ginhelmet.Default())
 	r.Use(ginhelmet.Referrer())
 
@@ -96,7 +100,7 @@ func main() {
 	}))
 
 	middleware.StartCleanup()
-	r.Use(middleware.RateLimiterRedis(config.Rdb, "global", rate.Limit(5), 50))
+	r.Use(middleware.RateLimiterRedis(config.Rdb, "global", rate.Limit(20), 60))
 
 	routes.Init()
 
@@ -122,11 +126,45 @@ func main() {
 	})
 
 	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+
+	r.GET("/ready", func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
+		defer cancel()
+
+		dbStatus := "ok"
+		redisStatus := "ok"
+		ready := true
+
+		if sqlDB, err := db.GetSQLDB(); err != nil || sqlDB.PingContext(ctx) != nil {
+			dbStatus = "error"
+			ready = false
+		}
+
+		if config.Rdb == nil || config.Rdb.Ping(ctx).Err() != nil {
+			redisStatus = "error"
+			ready = false
+		}
+
+		if !ready {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"status": "not_ready",
+				"db":     dbStatus,
+				"redis":  redisStatus,
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"status": "ready",
+			"db":     dbStatus,
+			"redis":  redisStatus,
+		})
 	})
 
 	addr := ":4111"
-	if strings.TrimSpace(os.Getenv("GO_ENV")) == "prod" {
+	if isProd {
 		addr = "127.0.0.1:4111"
 	}
 

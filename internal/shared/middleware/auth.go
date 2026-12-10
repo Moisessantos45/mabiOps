@@ -2,15 +2,36 @@ package middleware
 
 import (
 	"context"
-	"mabiOps/internal/shared/utils"
-	"time"
-
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
+	"mabiOps/internal/shared/utils"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
+
+var (
+	reqIDPrefix  = initReqIDPrefix()
+	reqIDCounter atomic.Uint64
+)
+
+func initReqIDPrefix() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:]) + "-"
+}
+
+func NextRequestID() string {
+	n := reqIDCounter.Add(1)
+	var buf [32]byte
+	out := append(buf[:0], reqIDPrefix...)
+	out = strconv.AppendUint(out, n, 36)
+	return string(out)
+}
 
 func AuthMiddleware(maker *utils.PasetoMaker, rd *redis.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -112,7 +133,7 @@ func RequestIDMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reqID := c.GetHeader("X-Request-ID")
 		if reqID == "" {
-			reqID = time.Now().Format("20060102150405")
+			reqID = NextRequestID()
 		}
 		c.Set("RequestID", reqID)
 		c.Writer.Header().Set("X-Request-ID", reqID)

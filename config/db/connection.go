@@ -14,8 +14,9 @@ const sqliteDSN = "file:database.db?_journal_mode=WAL&_busy_timeout=5000&_synchr
 
 func Connect() error {
 	db, err := gorm.Open(sqlite.Open(sqliteDSN), &gorm.Config{
-		PrepareStmt:    true,
-		TranslateError: true,
+		PrepareStmt:            true,
+		TranslateError:         true,
+		SkipDefaultTransaction: true,
 	})
 	if err != nil {
 		return err

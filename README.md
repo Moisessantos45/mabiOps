@@ -69,14 +69,15 @@ Para reflejar en tiempo real en el frontend cuándo un proyecto está desplegán
 
 ## Endpoints de la API
 
-Todos los endpoints están protegidos por un rate limiter global en Redis (`5 req/s`, burst `50`), además de los límites específicos por módulo. Las rutas protegidas requieren el encabezado `Authorization: Bearer <token>` (PASETO).
+Todos los endpoints están protegidos por un rate limiter global en Redis (`20 req/s`, burst `60`), además de los límites específicos por módulo. Las rutas protegidas requieren el encabezado `Authorization: Bearer <token>` (PASETO).
 
 ### Sistema
 
 | Método | Ruta | Autenticación | Descripción |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/` | Pública | Mensaje de bienvenida de la API. |
-| `GET` | `/health` | Pública | Verificación de estado (`{"status": "ok"}`). |
+| `GET` | `/health` | Pública | Liveness rápido sin dependencias externas (`{"status": "ok"}`). |
+| `GET` | `/ready` | Pública | Readiness con `PingContext` (timeout `1s`) a SQLite y Redis (`200` o `503`). |
 | `GET` | `/api/test` | Pública | Endpoint de prueba que devuelve la IP detectada del cliente. |
 
 ### Autenticación (`/api/v1/auth`)
